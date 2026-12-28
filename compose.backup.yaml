@@ -1,0 +1,47 @@
+# Add-on: encrypted nightly backup of the Harness home and the workspace to a
+# restic REST server (README.md, "Backups"). Set RESTIC_REPOSITORY and
+# RESTIC_REST_USERNAME in stack.env.
+services:
+  backup:
+    image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+    entrypoint: ["/backup/run.sh"]
+    init: true
+    user: "1000:1000"
+    environment:
+      TZ: ${TIMEZONE}
+      # A server on the tailnet: use its 100.x.y.z address, since containers do
+      # not resolve tailnet names.
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY in stack.env}
+      RESTIC_REST_USERNAME: ${RESTIC_REST_USERNAME:?set RESTIC_REST_USERNAME in stack.env}
+    secrets:
+      - restic_password
+      - restic_rest_password
+      - backup_healthcheck_url
+    volumes:
+      - home:/dsh:ro
+      - workspace:/workspace:ro
+      - ./backup:/backup:ro
+    # It reads everything, so it shares no network with the other services.
+    networks:
+      - backup
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m,uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1g
+    restart: unless-stopped
+
+networks:
+  backup:
+
+secrets:
+  restic_password:
+    file: ./secrets/restic_password
+  restic_rest_password:
+    file: ./secrets/restic_rest_password
+  backup_healthcheck_url:
+    file: ./secrets/backup_healthcheck_url

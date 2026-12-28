@@ -1,0 +1,1 @@
+# One line per machine, from: ssh-keyscan -t ed25519 192.0.2.10

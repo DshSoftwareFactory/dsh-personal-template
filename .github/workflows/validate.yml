@@ -1,0 +1,81 @@
+name: validate
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The template cannot be filled in: check it with made-up values.
+      - name: Fill in the template
+        if: github.event.repository.is_template
+        run: |
+          git grep -lz REPLACE_ME -- ':!.github' ':!README.md' \
+            | xargs -0 sed -i -e 's/REPLACE_ME_ID/1/g' -e 's/REPLACE_ME[A-Z_]*/example/g'
+
+      - name: Nothing left to fill in
+        run: |
+          if git grep -n REPLACE_ME -- ':!.github' ':!README.md'; then
+            echo "::error::Replace every REPLACE_ME listed above (README.md, \"Setup\"). Nothing is deployed until then."
+            exit 1
+          fi
+
+      - name: Shell scripts and workflows
+        run: |
+          git ls-files '*.sh' | xargs shellcheck
+          bash <(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint
+          pipx run yamllint==1.38.0 -d '{extends: relaxed, rules: {line-length: disable}}' .
+
+      - name: Compose files
+        run: |
+          check() {
+            docker compose --env-file stack.env config -q
+            if docker compose --env-file stack.env config --images | grep -v '@sha256:'; then
+              echo "::error::the images above are not pinned by digest"; return 1
+            fi
+            for name in $(scripts/deploy-remote.sh --secret-names); do
+              grep -Eq "^ +${name}: .* secrets\.${name} " .github/workflows/deploy.yml \
+                || { echo "::error::deploy.yml does not pass the secret ${name}"; return 1; }
+            done
+          }
+          check
+          if [ "$IS_TEMPLATE" = true ]; then
+            export RESTIC_REPOSITORY=rest:http://192.0.2.1/ RESTIC_REST_USERNAME=example
+            for addon in compose.*.yaml; do
+              echo "with ${addon}"
+              COMPOSE_FILE="compose.yaml:${addon}" check
+            done
+          fi
+        env:
+          IS_TEMPLATE: ${{ github.event.repository.is_template }}
+
+      - name: The image and the Docker add-on scripts are of the same release
+        run: |
+          read -r tag commit < <(scripts/fetch-dind.sh --pin)
+          image="$(docker compose --env-file stack.env config --format json | jq -r '.services.harness.image')"
+          release="$(sed -E 's/^[^:]+:([^@]+)@.*/\1/; s/-bwrap\.[0-9]+-superagent//' <<<"$image")"
+          [ "$release" = "$tag" ] || { echo "::error::compose.yaml uses release $release, scripts/fetch-dind.sh $tag"; exit 1; }
+          git ls-remote https://github.com/DshSoftwareFactory/dsh-software-factory "refs/tags/$tag" "refs/tags/$tag^{}" \
+            | grep -q "^$commit" || { echo "::error::$commit is not the commit of $tag (scripts/fetch-dind.sh)"; exit 1; }
+          scripts/fetch-dind.sh
+
+      - name: The Harness starts and shows the sign-in page
+        run: |
+          mkdir -p secrets
+          for name in $(scripts/deploy-remote.sh --secret-names); do echo dummy > "secrets/${name,,}"; done
+          compose() { docker compose --env-file stack.env "$@"; }
+          for _ in 1 2 3 4; do compose pull --quiet harness && break; sleep 15; done
+          compose up -d --no-deps --wait --wait-timeout 180 harness || { compose logs harness; exit 1; }
+          host="$(compose config --format json | jq -r '.services.harness.environment.DSH_GITHUB_AUTH_PUBLIC_URL | ltrimstr("https://")')"
+          page() { compose exec -T harness curl -s -H "Host: $1" -H 'Accept: text/html' -w '\n%{http_code}' http://127.0.0.1:3080/; }
+          page "$host" | tee /tmp/page | grep -q 'Login with GitHub' || { cat /tmp/page; echo "::error::no sign-in page for $host"; exit 1; }
+          [ "$(page other.example.com | tail -1)" = 403 ] || { echo "::error::another Host is not refused"; exit 1; }

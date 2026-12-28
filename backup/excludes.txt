@@ -1,0 +1,16 @@
+# Can be downloaded or built again.
+node_modules
+.venv
+venv
+__pycache__
+.cache
+.npm
+.pnpm-store
+*.gguf
+*.safetensors
+# Scratch space of the agents.
+.tmp
+# The Harness's own caches.
+/dsh/npm-cache
+/dsh/pnpm-store
+/dsh/cache

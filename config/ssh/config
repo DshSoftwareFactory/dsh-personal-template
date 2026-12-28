@@ -1,0 +1,13 @@
+# Used when compose.ssh.yaml is on. A machine on the tailnet: give its 100.x.y.z
+# address, since containers do not resolve tailnet names.
+Host my-server
+    HostName 192.0.2.10
+    User me
+
+Host *
+    IdentityFile /run/secrets/ssh_private_key
+    IdentitiesOnly yes
+    BatchMode yes
+    # Only machines listed in config/ssh/known_hosts are accepted.
+    UserKnownHostsFile /etc/ssh/stack_known_hosts
+    StrictHostKeyChecking yes

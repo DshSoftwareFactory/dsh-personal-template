@@ -1,0 +1,16 @@
+# Add-on: lets sessions reach your own machines over SSH, with the private key in
+# the secret SSH_PRIVATE_KEY and the machines in config/ssh.
+#
+# Every agent session can use that key: make one for this purpose, without a
+# passphrase, and restrict it on the machines it opens.
+services:
+  harness:
+    secrets:
+      - ssh_private_key
+    volumes:
+      - ./config/ssh/config:/etc/ssh/ssh_config.d/50-stack.conf:ro
+      - ./config/ssh/known_hosts:/etc/ssh/stack_known_hosts:ro
+
+secrets:
+  ssh_private_key:
+    file: ./secrets/ssh_private_key
