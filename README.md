@@ -21,6 +21,8 @@ The repository will hold no secret, so it can be public. In a private one, envir
 
 Any Linux machine with Docker Engine 28.1 or later, Docker Compose, Tailscale, `jq`, `rsync`, and a user with uid 1000 who can run `docker`. For a new Ubuntu VPS or VM, [host/cloud-init.yaml](host/cloud-init.yaml) installs all of it. Plan 4 GB of memory for the Harness and 3 GB more for the Docker add-on.
 
+For a VM of your own that will run the Kata add-on, turn on nested virtualization and use the CPU mode `host-passthrough` with `migratable='on'`. With `migratable='off'`, a VM's kernel [panicked while idle](https://github.com/DshSoftwareFactory/dsh-software-factory/issues/421): it saw a CPU feature (shadow stacks) without the state it needs to use it. On Unraid, which has no tool to build a cloud-init ISO, [this script](https://github.com/louisremi/dsh-software-factory-superagent-config/blob/main/host/create-vm.sh) creates such a VM; it reads the `cloud-init.yaml` next to it.
+
 This stack can share a host with one made from the Superagent template. Separate hosts are safer: a Superagent acts on text written by other people.
 
 ### 2. Tailscale
@@ -94,7 +96,7 @@ Turn one on by adding its file to `COMPOSE_FILE` in [stack.env](stack.env), sepa
 
 | File | What it adds | What it needs |
 | --- | --- | --- |
-| [compose.docker-kata.yaml](compose.docker-kata.yaml) | a Docker daemon for the agents, in its own microVM | KVM (nested virtualization in a VM), and once on the host: `sudo ~/dsh-personal/host/install-kata.sh` |
+| [compose.docker-kata.yaml](compose.docker-kata.yaml) | a Docker daemon for the agents, in its own microVM | KVM (in a VM: nested virtualization and the CPU settings of [step 1](#1-a-host)), and once on the host: `sudo ~/dsh-personal/host/install-kata.sh` |
 | [compose.docker-sysbox.yaml](compose.docker-sysbox.yaml) | the same without KVM, sharing the host's kernel | [host/install-sysbox.sh](host/install-sysbox.sh), run on the host before the first deploy (it refuses to run while containers exist) |
 | [compose.providers.yaml](compose.providers.yaml) | your own model providers, in [config/providers.patch.yml](config/providers.patch.yml) | secret `PROVIDER_API_KEY` |
 | [compose.backup.yaml](compose.backup.yaml) | an encrypted backup every night | see [Backups](#backups) |
@@ -140,3 +142,10 @@ Restoring replaces the files that are in the backup and keeps the others. On a n
 | The deploy cannot reach the host | `DEPLOY_HOST`, or the `ssh` rule of step 2 |
 | `tailscale` does not become healthy | the `tag:dsh-web` OAuth client: `docker compose logs tailscale` on the host |
 | GitHub refuses the sign-in address | the GitHub App's callback URL differs from the address of the web UI |
+| The host, a VM, crashes or hangs while idle | possibly a CPU set to `migratable='off'`: see [step 1](#1-a-host) |
+
+## Working on this template
+
+This is about the template itself, not your copy of it.
+
+Its shared configuration must stay the same as in [dsh-superagent-template](https://github.com/DshSoftwareFactory/dsh-superagent-template) at all times: a change to something that both have needs a pull request on each. [AGENTS.md](AGENTS.md) says what is shared and how to compare the two.
