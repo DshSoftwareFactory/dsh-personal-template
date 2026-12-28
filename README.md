@@ -143,3 +143,9 @@ Restoring replaces the files that are in the backup and keeps the others. On a n
 | `tailscale` does not become healthy | the `tag:dsh-web` OAuth client: `docker compose logs tailscale` on the host |
 | GitHub refuses the sign-in address | the GitHub App's callback URL differs from the address of the web UI |
 | The host, a VM, crashes or hangs while idle | possibly a CPU set to `migratable='off'`: see [step 1](#1-a-host) |
+
+## Working on this template
+
+This is about the template itself, not your copy of it.
+
+Its shared configuration must stay the same as in [dsh-superagent-template](https://github.com/DshSoftwareFactory/dsh-superagent-template) at all times: a change to something that both have needs a pull request on each. [AGENTS.md](AGENTS.md) says what is shared and how to compare the two.
