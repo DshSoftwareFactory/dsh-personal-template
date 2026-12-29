@@ -60,6 +60,7 @@ jobs:
       - name: Deploy
         env:
           TS_WEB_CLIENT_SECRET: ${{ secrets.TS_WEB_CLIENT_SECRET }}
+          TS_AGENT_CLIENT_SECRET: ${{ secrets.TS_AGENT_CLIENT_SECRET }}
           DSH_GITHUB_CLIENT_SECRET: ${{ secrets.DSH_GITHUB_CLIENT_SECRET }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           PROVIDER_API_KEY: ${{ secrets.PROVIDER_API_KEY }}
