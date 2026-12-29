@@ -51,7 +51,7 @@ In the [admin console](https://login.tailscale.com/admin):
    ```
 
    Never use `tag:dsh-host` as the source of an `ssh` rule: the agents' traffic leaves with the host's identity, so they could log in too.
-3. **On the host**: `sudo tailscale up --ssh --hostname=dsh-host --advertise-tags=tag:dsh-host`, then open the link it prints. A tagged machine loses its owner's access to the tailnet. If your policy is restricted, add a grant for each machine the agents need, such as a model server.
+3. **On the host**: `sudo tailscale up --ssh --hostname=dsh-host --advertise-tags=tag:dsh-host`, then open the link it prints. A tagged machine loses its owner's access to the tailnet. If your policy is restricted, add a grant for what the stack itself needs, such as a model server, on its one port. For machines that the agents need, see [Access to your tailnet](#access-to-your-tailnet).
 4. **[Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)**: create two OAuth clients (**Credential → OAuth**), each with the scope *Auth Keys: Write* only. Give one the tag `tag:dsh-ci`, for the deploy job, and the other `tag:dsh-web`, for the web UI. Copy each secret before you select **Done**: it is shown only once. They do not expire.
 
 ### 3. Sign-in
@@ -122,7 +122,7 @@ Open a pull request; merging it deploys. Only the services whose files, settings
 >
 > - **Restrict your policy first.** A new tailnet lets every machine reach every other: with that rule, this add-on opens all of them.
 > - **Name each machine and each port**, never `*`. Leave out production, backups, this stack's host and your own computers. Prefer a read-only service to SSH, and a user without `sudo` to one with it.
-> - **Never open anything to `tag:dsh-host` or `tag:dsh-web` instead.** All the containers of the host leave with `tag:dsh-host`, even through the proxy when `tag:dsh-agent` cannot see an address, and other stacks use `tag:dsh-web`. If a Superagent shares the host, it would get the same access, and it acts on text written by other people.
+> - **Never open a machine for the agents to `tag:dsh-host` or `tag:dsh-web` instead.** All the containers of the host leave with `tag:dsh-host`, even through the proxy when `tag:dsh-agent` cannot see an address, and other stacks use `tag:dsh-web`. If a Superagent shares the host, it would get the same access, and it acts on text written by other people. Only what the stack itself connects to, a model server or the backup server, stays on `tag:dsh-host`, with one port each.
 > - **Never make `tag:dsh-agent` a destination.** Nothing needs to connect to it.
 > - **On a shared host, containers are the only wall.** Whoever breaks out of one, in any stack, can take this identity. Use separate hosts if that matters.
 
@@ -163,7 +163,15 @@ curl --proxy "$TAILNET_PROXY" http://my-server.<your tailnet>.ts.net:8080
 
 For other programs, the same port speaks SOCKS5: `socks5h://tailnet-proxy:1055`. Do not set `HTTP_PROXY` or `ALL_PROXY` for everything. Containers that agents start with a Docker add-on cannot use the proxy.
 
-**To cut the access at once**, remove the `tag:dsh-agent` grants from your policy. To remove the add-on, take it out of `COMPOSE_FILE`, revoke its OAuth client, then remove the machine `dsh-agent`: while the client exists, the proxy can register again.
+**To cut the access at once**, stop the proxy on the host, which also closes the connections that are open:
+
+```sh
+cd ~/dsh-personal && docker compose stop tailnet-proxy
+```
+
+The next deploy starts it again. So then remove the `tag:dsh-agent` grants, `ssh` rules and tests from your policy, all together: Tailscale refuses to save a policy whose `accept` test fails. Changing the policy alone is not enough, since a connection that is already open can survive it.
+
+To remove the add-on, take it out of `COMPOSE_FILE`, revoke its OAuth client, then remove the machine `dsh-agent`: while the client exists, the proxy can register again.
 
 ## Backups
 
