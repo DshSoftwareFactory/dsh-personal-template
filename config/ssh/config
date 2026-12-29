@@ -1,5 +1,6 @@
-# Used when compose.ssh.yaml is on. A machine on the tailnet: give its 100.x.y.z
-# address, since containers do not resolve tailnet names.
+# Used when compose.ssh.yaml is on. A machine on the tailnet: turn on
+# compose.tailnet.yaml and give its full name, my-server.<your tailnet>.ts.net.
+# Its 100.x.y.z address would go out with the host's identity instead.
 Host my-server
     HostName 192.0.2.10
     User me

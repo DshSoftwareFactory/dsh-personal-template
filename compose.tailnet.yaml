@@ -1,0 +1,86 @@
+# Add-on: lets the agents reach the machines of your tailnet that you allow, and
+# no other. READ README.md, "Access to your tailnet", BEFORE TURNING IT ON: every
+# session, even one misled by a web page or a repository, can use this access.
+#
+# The proxy is a machine of its own on the tailnet, with its own tag, so that
+# your policy can tell these agents from the host and from its other stacks. The
+# agents use its connection, but cannot read its credentials.
+services:
+  tailnet-proxy:
+    # The same image as `tailscale` in compose.yaml.
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+    # An OAuth client secret, as in compose.yaml.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        TS_AUTHKEY="$$(cat /run/secrets/ts_agent_client_secret)?ephemeral=false&preauthorized=true"
+        export TS_AUTHKEY
+        exec /usr/local/bin/containerboot
+    environment:
+      TS_HOSTNAME: ${NODE_NAME}-agent
+      # --shields-up refuses every connection from the tailnet.
+      TS_EXTRA_ARGS: --advertise-tags=tag:dsh-agent --shields-up
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_AUTH_ONCE: "true"
+      # HTTP and SOCKS5 on one port. It has no sign-in: the network it shares
+      # with the Harness alone is the only access control. Never publish it.
+      TS_OUTBOUND_HTTP_PROXY_LISTEN: :1055
+      TS_SOCKS5_SERVER: :1055
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    secrets:
+      - ts_agent_client_secret
+    # Never mount this volume in another service: it holds the machine's identity.
+    volumes:
+      - tailnet-proxy:/var/lib/tailscale
+    networks:
+      - tailnet
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_READ_SEARCH # read the secret, which belongs to uid 1000
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+
+  harness:
+    environment:
+      # For the agents to use on purpose. Not HTTP_PROXY or ALL_PROXY, which would
+      # send all their traffic there.
+      TAILNET_PROXY: http://tailnet-proxy:1055
+      # The web UI listens on this interface only, never on the proxy's. Name
+      # every network's interface, and not eth*: Docker gives those names to
+      # unnamed ones, in random order.
+      DSH_WEB_RELAY_INTERFACE: web0
+    volumes:
+      - ./config/tailnet/ssh_config:/etc/ssh/ssh_config.d/40-tailnet.conf:ro
+      - ./config/tailnet/connect.mjs:/opt/tailnet/connect.mjs:ro
+      - ./config/ssh/known_hosts:/etc/ssh/stack_known_hosts:ro
+    networks:
+      default:
+        interface_name: web0
+        gw_priority: 100
+      tailnet:
+        interface_name: tailnet0
+
+networks:
+  tailnet:
+
+volumes:
+  tailnet-proxy:
+
+secrets:
+  ts_agent_client_secret:
+    file: ./secrets/ts_agent_client_secret

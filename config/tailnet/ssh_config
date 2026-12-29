@@ -1,0 +1,8 @@
+# Used when compose.tailnet.yaml is on: SSH to a tailnet name goes through the
+# proxy. An alias in config/ssh/config works too, if its HostName is such a name.
+Match final host "*.ts.net"
+    ProxyCommand node /opt/tailnet/connect.mjs %h %p
+    BatchMode yes
+    # Only machines listed in config/ssh/known_hosts are accepted.
+    UserKnownHostsFile /etc/ssh/stack_known_hosts
+    StrictHostKeyChecking yes
